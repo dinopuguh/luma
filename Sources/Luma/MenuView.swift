@@ -46,7 +46,10 @@ struct MenuView: View {
         }
         .padding(14)
         .frame(width: 320)
-        .onAppear { manager.refreshValues() }
+        .onAppear {
+            manager.refreshValues()
+            state.recheckAccessibility()
+        }
     }
 
     @ViewBuilder
@@ -65,11 +68,13 @@ struct MenuView: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("Shortcuts  ⌃⌥⌘↑ / ⌃⌥⌘↓", isOn: $state.shortcutsEnabled)
-            Toggle("Brightness keys control display under pointer", isOn: $state.routeBrightnessKeys)
+            Toggle("Brightness keys follow the pointer", isOn: $state.routeBrightnessKeys)
+                .help("F1/F2 change the display the mouse pointer is on")
             if state.needsAccessibility {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    Text("Needs Accessibility access").font(.caption)
+                    Text("Allow Accessibility so the keys can reach external displays").font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("Grant…") { state.requestAccessibility() }.controlSize(.small)
                 }

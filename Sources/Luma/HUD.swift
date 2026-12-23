@@ -9,6 +9,7 @@ final class HUD {
     private let model = Model()
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
+    private var generation = 0
 
     final class Model: ObservableObject {
         @Published var value: Double = 0
@@ -28,16 +29,22 @@ final class HUD {
             let size = panel.frame.size
             panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: frame.minY + 120))
         }
+        generation += 1
+        // Setting alpha directly (not via animator) also interrupts a fade-out already running.
         panel.alphaValue = 1
         panel.orderFrontRegardless()
 
         hideWork?.cancel()
-        let work = DispatchWorkItem { [weak panel] in
+        let shown = generation
+        let work = DispatchWorkItem { [weak self, weak panel] in
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.3
                 panel?.animator().alphaValue = 0
             } completionHandler: {
-                panel?.orderOut(nil)
+                // A key pressed during the fade re-showed the HUD; don't hide that newer one.
+                MainActor.assumeIsolated {
+                    if self?.generation == shown { panel?.orderOut(nil) }
+                }
             }
         }
         hideWork = work
@@ -66,8 +73,7 @@ private struct HUDView: View {
             Text(model.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 10) {
                 Image(systemName: "sun.max.fill")
-                ProgressView(value: model.value)
-                    .progressViewStyle(.linear)
+                LevelBar(value: model.value)
                 Text("\(Int((model.value * 100).rounded()))%")
                     .font(.caption.monospacedDigit())
                     .frame(width: 36, alignment: .trailing)
@@ -77,5 +83,24 @@ private struct HUDView: View {
         .padding(.vertical, 10)
         .frame(width: 240, height: 64)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// A plain fill bar. The system ProgressView (NSProgressIndicator) eases slowly toward each new
+/// value, so it trails behind quick key presses; this one follows within a tenth of a second.
+private struct LevelBar: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.primary.opacity(0.15))
+                Capsule()
+                    .fill(.primary)
+                    .frame(width: proxy.size.width * min(max(value, 0), 1))
+            }
+        }
+        .frame(height: 6)
+        .animation(.easeOut(duration: 0.1), value: value)
     }
 }

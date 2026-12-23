@@ -1,4 +1,5 @@
 import AppKit
+import os
 import ServiceManagement
 import SwiftUI
 
@@ -31,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 /// App-wide settings and the keyboard integrations that act on the display model.
+private let log = Logger(subsystem: "com.dinopuguh.luma", category: "keys")
+
 @MainActor
 final class AppState: ObservableObject {
     let displays = DisplayManager()
@@ -50,6 +53,7 @@ final class AppState: ObservableObject {
         didSet {
             defaults.set(routeBrightnessKeys, forKey: "routeBrightnessKeys")
             syncKeyTap()
+            if routeBrightnessKeys && needsAccessibility { requestAccessibility() }
         }
     }
 
@@ -68,7 +72,8 @@ final class AppState: ObservableObject {
     }
 
     init() {
-        defaults.register(defaults: ["shortcutsEnabled": true])
+        // Brightness keys follow the pointer by default; it only needs Accessibility to be granted.
+        defaults.register(defaults: ["shortcutsEnabled": true, "routeBrightnessKeys": true])
         shortcutsEnabled = defaults.bool(forKey: "shortcutsEnabled")
         routeBrightnessKeys = defaults.bool(forKey: "routeBrightnessKeys")
         launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -82,15 +87,29 @@ final class AppState: ObservableObject {
         }
         hotkeys.isEnabled = shortcutsEnabled
         syncKeyTap()
+        // Ask once on first launch; afterwards the menu shows a "Grant…" button instead of nagging.
+        if needsAccessibility && !defaults.bool(forKey: "askedAccessibility") {
+            defaults.set(true, forKey: "askedAccessibility")
+            requestAccessibility()
+        }
+    }
+
+    /// Picks up an Accessibility grant made in System Settings (called when the menu opens).
+    func recheckAccessibility() {
+        if needsAccessibility && BrightnessKeyTap.hasPermission { syncKeyTap() }
     }
 
     func requestAccessibility() {
         BrightnessKeyTap.requestPermission()
-        // There is no callback when the user grants it, so poll briefly until it is granted.
+        // There is no callback when the user grants it, so poll for up to two minutes; after that,
+        // opening the menu re-checks. Keeps the app at zero wakeups once settled.
         permissionTimer?.invalidate()
+        var ticks = 0
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            ticks += 1
+            let expired = ticks >= 120
             Task { @MainActor in
-                guard let self else { return timer.invalidate() }
+                guard let self, !expired else { return timer.invalidate() }
                 if BrightnessKeyTap.hasPermission { timer.invalidate(); self.syncKeyTap() }
             }
         }
@@ -99,6 +118,7 @@ final class AppState: ObservableObject {
     private func syncKeyTap() {
         if routeBrightnessKeys {
             needsAccessibility = !keyTap.start()
+            log.info("brightness key tap running=\(self.keyTap.isRunning, privacy: .public)")
         } else {
             keyTap.stop()
             needsAccessibility = false
@@ -109,9 +129,10 @@ final class AppState: ObservableObject {
         guard let id = DisplayManager.displayUnderPointer(),
               let display = displays.displays.first(where: { $0.id == id }) else { return false }
         // Let macOS keep handling its own displays (with its native OSD) unless we sync all displays.
-        if display.method == .native && !displays.linked { return false }
-        stepUnderPointer(up ? 1 : -1)
-        return true
+        let handled = !(display.method == .native && !displays.linked)
+        log.info("brightness key \(up ? "up" : "down", privacy: .public) over \(display.name, privacy: .public) [\(display.method.rawValue, privacy: .public)] handled=\(handled, privacy: .public)")
+        if handled { stepUnderPointer(up ? 1 : -1) }
+        return handled
     }
 
     private func stepUnderPointer(_ direction: Double) {

@@ -6,9 +6,9 @@ panel and external monitors — from one place.
 - **One slider per display**, plus an "All displays" slider and a **Link** toggle to move them together.
 - **Real hardware brightness** on external monitors via DDC/CI (no washed-out overlay), with
   automatic fallback to software (gamma) dimming for monitors or adapters that block DDC.
-- **Keyboard control**: `⌃⌥⌘↑` / `⌃⌥⌘↓` change the display under the pointer, with an on-screen indicator.
-  Optionally, the normal brightness keys (F1/F2) can control whichever display the pointer is on
-  (needs Accessibility permission).
+- **Brightness keys follow the pointer**: F1/F2 (or 🔅/🔆) change whichever display the mouse pointer
+  is on, with an on-screen indicator. Luma asks for Accessibility access on first launch for this.
+  `⌃⌥⌘↑` / `⌃⌥⌘↓` do the same and work without any permission.
 - Remembers settings per physical monitor, restores colors on quit, launch at login.
 - **Featherweight:** about 15 MB of memory and 0% CPU when idle. No timers or polling; it only wakes up when you
   move a slider, press a shortcut, or a display is connected.
@@ -23,10 +23,10 @@ brew install --cask dinopuguh/tap/luma
 
 Requires an Apple Silicon Mac on macOS 13 Ventura or later.
 
-Luma is ad-hoc signed, not notarized; the cask clears the quarantine flag so it opens normally.
-If you download the zip by hand instead, run `xattr -dr com.apple.quarantine /Applications/Luma.app`
-once. With an ad-hoc signature, macOS forgets the Accessibility grant after each update — re-enable
-Luma under *System Settings → Privacy & Security → Accessibility* if the brightness keys stop working.
+Luma is signed with its own long-lived certificate but not notarized by Apple, so the cask clears the
+quarantine flag to let it open normally. If you download the zip by hand instead, run
+`xattr -dr com.apple.quarantine /Applications/Luma.app` once. Every release uses the same certificate,
+so the Accessibility permission you grant once stays in place across updates.
 
 ## Security
 
