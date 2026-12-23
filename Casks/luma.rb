@@ -12,10 +12,13 @@ cask "luma" do
 
   app "Luma.app"
 
-  # Luma is ad-hoc signed, not notarized: clear the quarantine flag so Gatekeeper lets it open.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Luma.app"]
+  # Luma is signed with its own certificate but not notarized: once Homebrew has verified the
+  # sha256 above, clear the quarantine flag so Gatekeeper lets it open.
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:           ["-dr", "com.apple.quarantine", "{{appdir}}/Luma.app"],
+        writable_paths: ["Luma.app"],
+        writable_base:  :appdir
   end
 
   uninstall quit: "com.dinopuguh.luma"
