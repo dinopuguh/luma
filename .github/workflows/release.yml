@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: macos-15
+    permissions:
+      contents: write          # create the GitHub release
+      id-token: write          # sign the provenance attestation (Sigstore)
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build Luma.app
+        id: build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          scripts/build-app.sh "$VERSION"
+          cd dist
+          shasum -a 256 "Luma-$VERSION.zip" > SHA256SUMS.txt
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d' ' -f1 SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
+
+      # Signed SLSA provenance: proves the zip was built by this workflow from this commit.
+      # Verify with: gh attestation verify Luma-X.Y.Z.zip --repo dinopuguh/luma
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/Luma-${{ steps.build.outputs.version }}.zip
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/Luma-$VERSION.zip" dist/SHA256SUMS.txt \
+            --title "Luma $VERSION" --generate-notes
+
+      # Bumps Casks/luma.rb in the tap repo. Needs a TAP_GITHUB_TOKEN secret (fine-grained PAT with
+      # contents:write on dinopuguh/homebrew-tap only); skipped when the secret is absent.
+      - name: Update Homebrew tap
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        if: env.TAP_TOKEN != ''
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/dinopuguh/homebrew-tap.git" tap
+          sed -e "s/^  version \".*\"/  version \"${VERSION}\"/" \
+              -e "s/^  sha256 \".*\"/  sha256 \"${SHA256}\"/" Casks/luma.rb > tap/Casks/luma.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/luma.rb
+          git commit -m "luma ${VERSION}"
+          git push
