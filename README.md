@@ -10,6 +10,8 @@ panel and external monitors — from one place.
   Optionally, the normal brightness keys (F1/F2) can control whichever display the pointer is on
   (needs Accessibility permission).
 - Remembers settings per physical monitor, restores colors on quit, launch at login.
+- **Featherweight:** about 15 MB of memory and 0% CPU when idle. No timers or polling; it only wakes up when you
+  move a slider, press a shortcut, or a display is connected.
 
 Right-click a display in the menu to switch its control method (System / DDC/CI / Software).
 
