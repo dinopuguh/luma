@@ -1,6 +1,6 @@
 cask "luma" do
   version "0.1.0"
-  sha256 "7fb83ce28f168379ccbaf1e3842e8325fc79c4bec8f0b936a0f22a5aadb70cad"
+  sha256 "bf78540977ce1d9e585958f9168a22c32b2c44a073f6f3fa4dece72e455c21e0"
 
   url "https://github.com/dinopuguh/luma/releases/download/v#{version}/Luma-#{version}.zip"
   name "Luma"
